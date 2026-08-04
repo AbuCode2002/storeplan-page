@@ -1,0 +1,750 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Замер торгового зала, автоматическая раскладка оборудования, 3D-модель и спецификация.">
+<meta name="color-scheme" content="light dark">
+<title>StorePlan — раскладка торгового зала</title>
+</head>
+<body>
+<style>
+  /* ------------------------------------------------------------------ токены
+     Палитра взята с материалов самого оборудования: бетонный пол, белая сталь
+     стеллажа, шифер холодильных горок. Акцент — сигнальный оранжевый
+     размерной линии, тот, которым на чертеже помечают «так нельзя». */
+  :root {
+    --concrete: #ebe8e3;
+    --paper:    #faf9f7;
+    --ink:      #15191d;
+    --slate:    #5f6b7a;
+    --slate-dim:#96a0ad;
+    --hair:     #d3cfc8;
+    --signal:   #d94f18;
+    --blueprint:#4a6b8a;
+
+    --bg:       var(--concrete);
+    --surface:  var(--paper);
+    --fg:       var(--ink);
+    --muted:    var(--slate);
+    --faint:    var(--slate-dim);
+    --rule:     var(--hair);
+    --accent:   var(--signal);
+    --tech:     var(--blueprint);
+
+    --display: "Arial Narrow", "Helvetica Neue Condensed", "Liberation Sans Narrow", Haettenschweiler, sans-serif;
+    --body: "Segoe UI", system-ui, -apple-system, "Noto Sans", sans-serif;
+    --mono: Consolas, "Cascadia Mono", "SF Mono", ui-monospace, "DejaVu Sans Mono", monospace;
+
+    --measure: 62ch;
+    --pad: clamp(1.25rem, 4vw, 4rem);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:      #14171a;
+      --surface: #1c2024;
+      --fg:      #e8ecf0;
+      --muted:   #9aa6b3;
+      --faint:   #6b7783;
+      --rule:    #2e343a;
+      --accent:  #ff6a33;
+      --tech:    #7ba3c9;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg:      #14171a;
+    --surface: #1c2024;
+    --fg:      #e8ecf0;
+    --muted:   #9aa6b3;
+    --faint:   #6b7783;
+    --rule:    #2e343a;
+    --accent:  #ff6a33;
+    --tech:    #7ba3c9;
+  }
+  :root[data-theme="light"] {
+    --bg:      var(--concrete);
+    --surface: var(--paper);
+    --fg:      var(--ink);
+    --muted:   var(--slate);
+    --faint:   var(--slate-dim);
+    --rule:    var(--hair);
+    --accent:  var(--signal);
+    --tech:    var(--blueprint);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--body);
+    font-size: clamp(1rem, 0.96rem + 0.2vw, 1.075rem);
+    line-height: 1.62;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap { max-width: 1180px; margin: 0 auto; padding-inline: var(--pad); }
+
+  /* --------------------------------------------------------------- мачта */
+  .masthead {
+    display: flex; align-items: baseline; justify-content: space-between;
+    gap: 1rem; flex-wrap: wrap;
+    padding-block: 1.1rem;
+    border-bottom: 1px solid var(--rule);
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .masthead b { color: var(--fg); font-weight: 600; letter-spacing: 0.14em; }
+
+  /* ---------------------------------------------------------------- герой */
+  .hero { padding-block: clamp(2.5rem, 7vw, 5.5rem) clamp(1.5rem, 4vw, 2.5rem); }
+  .hero h1 {
+    font-family: var(--display);
+    font-weight: 700;
+    font-size: clamp(2.9rem, 9.5vw, 6.4rem);
+    line-height: 0.9;
+    letter-spacing: -0.015em;
+    text-transform: uppercase;
+    margin: 0 0 1.4rem;
+    text-wrap: balance;
+    max-width: 16ch;
+  }
+  .hero h1 em { font-style: normal; color: var(--accent); }
+  .lede {
+    max-width: var(--measure);
+    font-size: clamp(1.06rem, 1rem + 0.4vw, 1.3rem);
+    color: var(--muted);
+    margin: 0;
+  }
+  .lede strong { color: var(--fg); font-weight: 600; }
+
+  /* ------------------------------------------------------------------ 3D */
+  .stage {
+    margin-top: clamp(1.8rem, 5vw, 3rem);
+    border: 1px solid var(--rule);
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .stage-canvas { display: block; width: 100%; height: min(62vh, 560px); touch-action: none; cursor: grab; }
+  .stage-canvas:active { cursor: grabbing; }
+  .stage-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 0.75rem; flex-wrap: wrap;
+    padding: 0.6rem 0.9rem;
+    border-top: 1px solid var(--rule);
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--faint);
+  }
+  .views { display: flex; gap: 0.35rem; flex-wrap: wrap; }
+  .views button {
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    color: var(--muted);
+    background: transparent;
+    border: 1px solid var(--rule);
+    padding: 0.32rem 0.7rem;
+    cursor: pointer;
+    transition: color 0.15s, border-color 0.15s;
+  }
+  .views button:hover { color: var(--fg); border-color: var(--muted); }
+  .views button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+  .views button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* -------------------------------------------------------------- секции */
+  section { padding-block: clamp(2.75rem, 7vw, 5rem); border-top: 1px solid var(--rule); }
+  section > .wrap { display: grid; gap: clamp(1.5rem, 4vw, 3rem); }
+  @media (min-width: 860px) {
+    section > .wrap { grid-template-columns: 12rem 1fr; align-items: start; }
+  }
+  .tag {
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--faint);
+    padding-top: 0.45rem;
+    border-top: 2px solid var(--accent);
+    align-self: start;
+  }
+  h2 {
+    font-family: var(--display);
+    text-transform: uppercase;
+    font-weight: 700;
+    font-size: clamp(1.7rem, 4vw, 2.6rem);
+    line-height: 1.02;
+    letter-spacing: -0.005em;
+    margin: 0 0 1rem;
+    text-wrap: balance;
+  }
+  p { max-width: var(--measure); }
+  p + p { margin-top: 0.9rem; }
+  .body > :first-child { margin-top: 0; }
+
+  /* ---------------------------------------------------------------- шаги */
+  .steps { display: grid; gap: 1px; background: var(--rule); border: 1px solid var(--rule); margin-top: 1.75rem; }
+  @media (min-width: 700px) { .steps { grid-template-columns: repeat(4, 1fr); } }
+  .step { background: var(--surface); padding: 1.1rem 1.15rem 1.35rem; }
+  .step .n {
+    font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.1em;
+    color: var(--accent); display: block; margin-bottom: 0.5rem;
+  }
+  .step h3 { font-size: 1.02rem; margin: 0 0 0.35rem; font-weight: 600; }
+  .step p { margin: 0; font-size: 0.92rem; color: var(--muted); max-width: none; }
+
+  /* -------------------------------------------------------------- правила */
+  .rules { list-style: none; padding: 0; margin: 1.5rem 0 0; display: grid; gap: 0.85rem; }
+  .rules li {
+    display: grid; grid-template-columns: auto 1fr; gap: 0.85rem; align-items: baseline;
+    padding-bottom: 0.85rem; border-bottom: 1px solid var(--rule);
+  }
+  .rules li:last-child { border-bottom: 0; padding-bottom: 0; }
+  .rules code {
+    font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.06em;
+    color: var(--accent); border: 1px solid currentColor; padding: 0.12rem 0.4rem;
+    white-space: nowrap;
+  }
+  .rules span { color: var(--muted); }
+  .rules b { color: var(--fg); font-weight: 600; }
+
+  /* --------------------------------------------------------------- табл. */
+  .sheet { margin-top: 1.75rem; overflow-x: auto; border: 1px solid var(--rule); background: var(--surface); }
+  table { border-collapse: collapse; width: 100%; min-width: 460px; font-size: 0.9rem; }
+  caption {
+    caption-side: top; text-align: left; padding: 0.85rem 1rem 0;
+    font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--faint);
+  }
+  th, td { padding: 0.55rem 1rem; text-align: left; border-bottom: 1px solid var(--rule); }
+  thead th {
+    font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--faint); font-weight: 500;
+  }
+  tbody tr:last-child td { border-bottom: 0; }
+  td.num { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--tech); }
+  td.qty { font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--muted); }
+
+  /* --------------------------------------------------------------- цифры */
+  .figures { display: grid; gap: 1px; background: var(--rule); border: 1px solid var(--rule); margin-top: 1.75rem; }
+  @media (min-width: 620px) { .figures { grid-template-columns: repeat(3, 1fr); } }
+  .fig { background: var(--surface); padding: 1.15rem; }
+  .fig b {
+    display: block; font-family: var(--display); font-weight: 700;
+    font-size: clamp(2rem, 5vw, 2.9rem); line-height: 1; letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
+  }
+  .fig span { display: block; margin-top: 0.4rem; font-size: 0.88rem; color: var(--muted); }
+
+  .note {
+    margin-top: 1.6rem; padding: 0.95rem 1.1rem;
+    border-left: 2px solid var(--accent); background: var(--surface);
+    font-size: 0.93rem; color: var(--muted); max-width: var(--measure);
+  }
+  .note b { color: var(--fg); font-weight: 600; }
+
+  footer {
+    border-top: 1px solid var(--rule);
+    padding-block: 2rem 3rem;
+    font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.06em;
+    text-transform: uppercase; color: var(--faint);
+  }
+  footer .wrap { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+
+<div class="wrap">
+  <div class="masthead">
+    <b>StorePlan</b>
+    <span>Раскладка торгового зала · 3D · спецификация</span>
+  </div>
+</div>
+
+<header class="wrap hero">
+  <h1>Зал, в котором <em>можно ходить</em></h1>
+  <p class="lede">
+    Программа для тех, кто продаёт торговые стеллажи. Замер помещения на телефоне,
+    расстановка оборудования, трёхмерная модель и спецификация — <strong>в одном
+    приложении, без PRO100</strong>. Раскладку считает движок: он не даёт поставить
+    стеллаж так, чтобы тот перекрыл дверь или замкнул проход.
+  </p>
+
+  <figure class="stage" style="margin: 0;">
+    <canvas class="stage-canvas" id="hall" aria-label="Трёхмерная модель торгового зала со стеллажами"></canvas>
+    <figcaption class="stage-bar">
+      <span id="hint">Тяните мышью — облёт · колесо — приблизить</span>
+      <span class="views">
+        <button type="button" data-view="0" aria-pressed="true">Общий</button>
+        <button type="button" data-view="1" aria-pressed="false">С уровня глаз</button>
+        <button type="button" data-view="2" aria-pressed="false">Сверху</button>
+      </span>
+    </figcaption>
+  </figure>
+</header>
+
+<section>
+  <div class="wrap">
+    <p class="tag">Как это работает</p>
+    <div class="body">
+      <h2>Четыре шага от рулетки до счёта</h2>
+      <p>
+        Порядок не декоративный: каждый шаг питается предыдущим. Замер задаёт
+        геометрию, геометрия — раскладку, раскладка — модель и спецификацию.
+      </p>
+
+      <div class="steps">
+        <div class="step">
+          <span class="n">Шаг 1</span>
+          <h3>Замер</h3>
+          <p>Обмерочный ход по стенам, дальномер вводится руками. Невязка считается
+             и распределяется сама — контур сходится.</p>
+        </div>
+        <div class="step">
+          <span class="n">Шаг 2</span>
+          <h3>Раскладка</h3>
+          <p>Оборудование расставляется автоматически, потом двигается пальцем.
+             Нарушения подсвечиваются сразу.</p>
+        </div>
+        <div class="step">
+          <span class="n">Шаг 3</span>
+          <h3>Модель</h3>
+          <p>Трёхмерный зал строится из тех же размеров. Показать заказчику можно
+             прямо с телефона.</p>
+        </div>
+        <div class="step">
+          <span class="n">Шаг 4</span>
+          <h3>Спецификация</h3>
+          <p>Позиции, количества, погонные метры выкладки — считаются по факту
+             расстановки, а не набиваются руками.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <p class="tag">Движок</p>
+    <div class="body">
+      <h2>Почему раскладка не разваливается</h2>
+      <p>
+        Свободное место в зале раскладывается в сетку с шагом 5 см. По ней считается
+        точное расстояние до ближайшего препятствия, сетка «съедается» на ширину
+        человека с корзиной, и от входа запускается обход. Всё, куда обход не дошёл,
+        — это остров, в который не зайти.
+      </p>
+      <p>
+        Дальше проверяются правила. Не «примерно на глаз», а по длине стороны:
+      </p>
+
+      <ul class="rules">
+        <li><code>ПРОХОД</code><span><b>Магистральный коридор</b> резервируется до раскладки, а не остаётся тем, что не заняли.</span></li>
+        <li><code>ДВЕРЬ</code><span><b>Зона распахивания</b> двери и тамбур закрыты для оборудования.</span></li>
+        <li><code>80&nbsp;%</code><span>Сторона стеллажа считается <b>рабочей</b>, только если доступно не меньше 80&nbsp;% её длины. Меньше 20&nbsp;% — сторона заблокирована.</span></li>
+        <li><code>ГОРЛО</code><span>Если в дальнюю часть зала ведёт <b>единственный узкий проход</b>, это ошибка, а не особенность планировки.</span></li>
+        <li><code>ВЕНТ</code><span>Технологический зазор за холодильной горкой — <b>не торговая площадь</b>, и в проходы не засчитывается.</span></li>
+      </ul>
+
+      <div class="figures">
+        <div class="fig"><b>5 см</b><span>шаг сетки, по которой считается достижимость</span></div>
+        <div class="fig"><b>92</b><span>позиции стеллажей в каталоге — реальная номенклатура</span></div>
+        <div class="fig"><b>57</b><span>автотестов на движке замера, раскладки и проверок</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <p class="tag">Оборудование</p>
+    <div class="body">
+      <h2>Стеллаж собран по замерам, а не по картинке</h2>
+      <p>
+        Модуль пристенного стеллажа разобран по деталям и обмерен. В программе он
+        строится из этих же размеров: Г-образная рама с ногой вперёд на регулируемых
+        ножках, консольные полки, задняя стенка из горизонтальных панелей.
+      </p>
+
+      <div class="sheet">
+        <table>
+          <caption>Пристенный 2,2 м, секция 1 м — габарит 1029 × 2201 × 486 мм</caption>
+          <thead>
+            <tr><th scope="col">Деталь</th><th scope="col">Размер, мм</th><th scope="col">Кол-во</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Стойка пристенного 2,2</td><td class="num">41 × 2201 × 480</td><td class="qty">2</td></tr>
+            <tr><td>Полка 30 см стандарт</td><td class="num">991 × 88 × 300</td><td class="qty">4</td></tr>
+            <tr><td>Полка 40 см стандарт</td><td class="num">990 × 65 × 406</td><td class="qty">1</td></tr>
+            <tr><td>Задняя панель</td><td class="num">989 × 300 × 10</td><td class="qty">стопкой</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p style="margin-top:1.5rem">
+        Полки стоят на высотах 476, 934, 1350, 1757 и 2141 мм. Шаг книзу растёт —
+        внизу просторнее под крупную упаковку. Ступенька глубин ровно одна: нижняя
+        полка 406, все верхние по 300. Материал — ЛДСП Egger W1100 ST30 «Белый Алмаз».
+      </p>
+
+      <div class="note">
+        <b>Каталог — номенклатура заказчика целиком:</b> 47 пристенных, 35 островных
+        и 10 угловых позиций в четырёх высотах, с глухой, перфорированной и решётчатой
+        задней стенкой. Плюс холодильные горки, лари, бонеты и кассовые боксы.
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <p class="tag">На объекте</p>
+    <div class="body">
+      <h2>Работает в магазине, где нет сети</h2>
+      <p>
+        Приложение ставится на телефон с сайта — как обычное, с иконкой на экране.
+        Проекты и фотографии лежат в памяти телефона, поэтому замер идёт без интернета:
+        в подсобке его обычно и нет. Обновление подтягивается само, когда связь появится.
+      </p>
+      <p>
+        Один и тот же проект открывается и на телефоне, и на компьютере. Замер удобнее
+        делать на объекте, раскладку править — на большом экране.
+      </p>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>StorePlan</span>
+    <span>Замер · Раскладка · 3D · Спецификация</span>
+  </div>
+</footer>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ==================================================================
+     Маленький отрисовщик коробок.
+     Всё оборудование — параллелепипеды, поэтому хватает проекции,
+     отсечения задних граней и художникова алгоритма. Никаких библиотек:
+     страница обязана быть самодостаточной.
+     ================================================================== */
+
+  const canvas = document.getElementById('hall');
+  const ctx = canvas.getContext('2d');
+
+  const PAL = {
+    light: { floor:'#d8d4ce', wall:'#e6e3de', frame:'#c8cfd6', shelf:'#f2f5f8',
+             chill:'#5f6b7a', body:'#e9ecef', col:'#dcd8d2', sky:'#faf9f7' },
+    dark:  { floor:'#33383d', wall:'#3d434a', frame:'#8e99a5', shelf:'#cfd7df',
+             chill:'#49535f', body:'#9aa4ae', col:'#3a4046', sky:'#1c2024' },
+  };
+  let pal = PAL.light;
+
+  // ------------------------------------------------------------ геометрия
+  const boxes = [];
+  const T0 = { x: 0, z: 0, a: 0 };
+
+  function box(lx, ly, lz, lw, lh, ld, m, T) {
+    T = T || T0;
+    const c = Math.cos(T.a), s = Math.sin(T.a);
+    boxes.push({
+      x: T.x + lx * c - lz * s,
+      y: ly,
+      z: T.z + lx * s + lz * c,
+      w: Math.abs(lw * c) + Math.abs(ld * s),
+      h: lh,
+      d: Math.abs(lw * s) + Math.abs(ld * c),
+      m,
+    });
+  }
+
+  /* Пропорции настоящего модуля: стойка 41 мм, шаг секций 988 мм,
+     нога во всю глубину, полки 300 и 406, лесенка высот. */
+  const PITCH = 0.988, POST = 0.041, POST_D = 0.06;
+  const FOOT_H = 0.055, LEVEL = 0.03;
+  const LADDER = [0.216, 0.424, 0.613, 0.798, 0.973];
+
+  function shelving(T, n, height, depth, both) {
+    const bottom = LEVEL + FOOT_H;
+    const bay = PITCH - POST;
+    const sides = both ? [-1, 1] : [-1];
+    const reach = both ? depth / 2 : depth;
+
+    for (let k = 0; k <= n; k++) {
+      const x = k * PITCH;
+      box(x, (bottom + height) / 2, both ? 0 : -POST_D / 2,
+          POST, height - bottom, both ? POST_D * 2 : POST_D, 'frame', T);
+      box(x, LEVEL + FOOT_H / 2, both ? 0 : -depth / 2,
+          POST, FOOT_H, both ? depth : depth, 'frame', T);
+    }
+    for (let k = 0; k < n; k++) {
+      const cx = (k + 0.5) * PITCH;
+      LADDER.forEach((f, i) => {
+        const y = f * height;
+        const sd = i === 0 ? Math.min(0.406, reach - 0.02) : Math.min(0.3, reach - 0.09);
+        for (const s of sides) {
+          box(cx, y, s * sd / 2, bay, 0.018, sd, 'shelf', T);
+          box(cx, y + 0.0265, s * (sd - 0.005), bay, 0.035, 0.012, 'shelf', T);
+        }
+      });
+      box(cx, (bottom + height) / 2, 0, bay, height - bottom, 0.012, 'frame', T);
+    }
+  }
+
+  const ROOM = { w: 16.4, d: 10.4, h: 3 };
+
+  function buildScene() {
+    boxes.length = 0;
+    box(ROOM.w / 2, -0.06, ROOM.d / 2, ROOM.w, 0.12, ROOM.d, 'floor');
+
+    // Пристенные вдоль западной и восточной стен, лицом в зал
+    shelving({ x: 0.16, z: 1.5, a: Math.PI / 2 }, 8, 2.2, 0.486, false);
+    shelving({ x: ROOM.w - 0.16, z: 9.4, a: -Math.PI / 2 }, 8, 2.2, 0.486, false);
+
+    // Три островных ряда поперёк зала — основная выкладка
+    shelving({ x: 3.4, z: 7.3, a: 0 }, 10, 1.9, 0.962, true);
+    shelving({ x: 3.4, z: 5.2, a: 0 }, 10, 1.9, 0.962, true);
+    shelving({ x: 3.4, z: 3.1, a: 0 }, 10, 1.6, 0.962, true);
+
+    // Холодильные горки вдоль дальней стены
+    for (let i = 0; i < 8; i++) {
+      const x = 2.4 + i * 1.28;
+      box(x, 1.0, ROOM.d - 0.42, 1.25, 2.0, 0.75, 'chill');
+      box(x, 1.05, ROOM.d - 0.76, 1.18, 1.5, 0.1, 'shelf');
+    }
+
+    // Кассовый узел у входа
+    for (const x of [10.4, 12.1, 13.8]) {
+      box(x, 0.45, 1.25, 1.2, 0.9, 0.6, 'body');
+      box(x, 0.93, 1.25, 1.0, 0.06, 0.5, 'shelf');
+    }
+
+    // Колонны
+    box(5.6, ROOM.h / 2, 9.1, 0.42, ROOM.h, 0.42, 'col');
+    box(11.5, ROOM.h / 2, 9.1, 0.42, ROOM.h, 0.42, 'col');
+  }
+
+  // Стены — отдельно: ближние к камере не рисуем, иначе зал не заглянуть.
+  function walls() {
+    const t = 0.16, h = ROOM.h, W = ROOM.w, D = ROOM.d;
+    return [
+      { n: [0, 0, -1], b: { x: W / 2, y: h / 2, z: D + t / 2, w: W + t * 2, h, d: t, m: 'wall' } },
+      { n: [1, 0, 0],  b: { x: -t / 2, y: h / 2, z: D / 2, w: t, h, d: D, m: 'wall' } },
+      { n: [-1, 0, 0], b: { x: W + t / 2, y: h / 2, z: D / 2, w: t, h, d: D, m: 'wall' } },
+      // южная стена с проёмом входа
+      { n: [0, 0, 1],  b: { x: 4.6, y: h / 2, z: -t / 2, w: 9.2 + t, h, d: t, m: 'wall' } },
+      { n: [0, 0, 1],  b: { x: 15.2, y: h / 2, z: -t / 2, w: 2.4 + t, h, d: t, m: 'wall' } },
+    ];
+  }
+
+  // -------------------------------------------------------------- камера
+  const VIEWS = [
+    { az: -56, el: 28, dist: 22.5, fov: 38, tgt: [8.2, 1.1, 5.4], name: 'Общий' },
+    { az: 180, el: 3.4, dist: 12, fov: 25, tgt: [13.2, 0.85, 6.25], name: 'С уровня глаз' },
+    { az: -90, el: 80, dist: 20, fov: 34, tgt: [8.2, 0.3, 5.2], name: 'Сверху' },
+  ];
+  const cam = { az: VIEWS[0].az, el: VIEWS[0].el, dist: VIEWS[0].dist, fov: VIEWS[0].fov, tgt: VIEWS[0].tgt.slice() };
+  let target = { ...cam, tgt: cam.tgt.slice() };
+  let active = 0;
+
+  const LIGHT = (() => { const v = [0.44, 0.82, 0.37]; const l = Math.hypot(...v); return v.map(c => c / l); })();
+  const NEAR = 0.14;
+
+  let W = 0, H = 0, dpr = 1;
+  function resize() {
+    const r = canvas.getBoundingClientRect();
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = Math.max(1, Math.round(r.width));
+    H = Math.max(1, Math.round(r.height));
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function shade(hex, k) {
+    const n = parseInt(hex.slice(1), 16);
+    const r = Math.round(Math.min(255, ((n >> 16) & 255) * k));
+    const g = Math.round(Math.min(255, ((n >> 8) & 255) * k));
+    const b = Math.round(Math.min(255, (n & 255) * k));
+    return 'rgb(' + r + ',' + g + ',' + b + ')';
+  }
+
+  const FACES = [
+    { n: [0, 0, 1],  v: [[-1,-1, 1], [ 1,-1, 1], [ 1, 1, 1], [-1, 1, 1]] },
+    { n: [0, 0,-1],  v: [[ 1,-1,-1], [-1,-1,-1], [-1, 1,-1], [ 1, 1,-1]] },
+    { n: [1, 0, 0],  v: [[ 1,-1, 1], [ 1,-1,-1], [ 1, 1,-1], [ 1, 1, 1]] },
+    { n: [-1,0, 0],  v: [[-1,-1,-1], [-1,-1, 1], [-1, 1, 1], [-1, 1,-1]] },
+    { n: [0, 1, 0],  v: [[-1, 1, 1], [ 1, 1, 1], [ 1, 1,-1], [-1, 1,-1]] },
+    { n: [0,-1, 0],  v: [[-1,-1,-1], [ 1,-1,-1], [ 1,-1, 1], [-1,-1, 1]] },
+  ];
+
+  function draw() {
+    const ar = cam.az * Math.PI / 180, er = cam.el * Math.PI / 180;
+    const ce = Math.cos(er);
+    const eye = [
+      cam.tgt[0] + Math.cos(ar) * ce * cam.dist,
+      cam.tgt[1] + Math.sin(er) * cam.dist,
+      cam.tgt[2] + Math.sin(ar) * ce * cam.dist,
+    ];
+    let fx = cam.tgt[0] - eye[0], fy = cam.tgt[1] - eye[1], fz = cam.tgt[2] - eye[2];
+    const fl = Math.hypot(fx, fy, fz); fx /= fl; fy /= fl; fz /= fl;
+    let rx = -fz, ry = 0, rz = fx;
+    const rl = Math.hypot(rx, rz) || 1; rx /= rl; rz /= rl;
+    const ux = ry * fz - rz * fy, uy = rz * fx - rx * fz, uz = rx * fy - ry * fx;
+    const focal = (H / 2) / Math.tan((cam.fov * Math.PI / 180) / 2);
+
+    ctx.clearRect(0, 0, W, H);
+
+    const quads = [];
+    const list = boxes.slice();
+    // Нормаль стены смотрит внутрь зала. Если камера с той же стороны — стена
+    // дальняя, её видно изнутри и она рисуется. Ближние пропускаем, иначе
+    // зал не заглянуть.
+    for (const wl of walls()) {
+      const toCam = (eye[0] - wl.b.x) * wl.n[0] + (eye[2] - wl.b.z) * wl.n[2];
+      if (toCam > 0) list.push(wl.b);
+    }
+
+    for (const b of list) {
+      const hw = b.w / 2, hh = b.h / 2, hd = b.d / 2;
+      for (const f of FACES) {
+        const cxw = b.x + f.n[0] * hw, cyw = b.y + f.n[1] * hh, czw = b.z + f.n[2] * hd;
+        const vx = cxw - eye[0], vy = cyw - eye[1], vz = czw - eye[2];
+        if (f.n[0] * vx + f.n[1] * vy + f.n[2] * vz >= 0) continue;
+
+        // Вершины в системе камеры
+        const cs = [];
+        for (const c of f.v) {
+          const dx = b.x + c[0] * hw - eye[0];
+          const dy = b.y + c[1] * hh - eye[1];
+          const dz = b.z + c[2] * hd - eye[2];
+          cs.push([dx * rx + dz * rz, dx * ux + dy * uy + dz * uz, dx * fx + dy * fy + dz * fz]);
+        }
+
+        /* Отсекаем по ближней плоскости, а не выбрасываем грань целиком:
+           когда камера в проходе, пол и стены заходят ей за спину — без
+           отсечения они пропадали, и в кадре зияла дыра. */
+        const poly = [];
+        for (let i = 0; i < cs.length; i++) {
+          const a = cs[i], e = cs[(i + 1) % cs.length];
+          const ain = a[2] >= NEAR, ein = e[2] >= NEAR;
+          if (ain) poly.push(a);
+          if (ain !== ein) {
+            const k = (NEAR - a[2]) / (e[2] - a[2]);
+            poly.push([a[0] + (e[0] - a[0]) * k, a[1] + (e[1] - a[1]) * k, NEAR]);
+          }
+        }
+        if (poly.length < 3) continue;
+
+        const pts = []; let depth = 0;
+        for (const p of poly) {
+          pts.push(W / 2 + p[0] * focal / p[2], H / 2 - p[1] * focal / p[2]);
+          depth += p[2];
+        }
+        depth /= poly.length;
+
+        const lam = Math.max(0, f.n[0] * LIGHT[0] + f.n[1] * LIGHT[1] + f.n[2] * LIGHT[2]);
+        // Пол и дальние стены — всегда позади: под полом ничего нет, а ближние
+        // стены мы и так не рисуем. Это снимает ошибки сортировки на больших
+        // гранях, у которых центр тяжести врёт про глубину.
+        const far = b.m === 'floor' || b.m === 'wall' ? 1e6 : 0;
+        quads.push({ p: pts, z: far + depth, c: shade(pal[b.m], 0.46 + 0.62 * lam) });
+      }
+    }
+
+    quads.sort((a, b) => b.z - a.z);
+    for (const q of quads) {
+      ctx.beginPath();
+      ctx.moveTo(q.p[0], q.p[1]);
+      for (let i = 2; i < q.p.length; i += 2) ctx.lineTo(q.p[i], q.p[i + 1]);
+      ctx.closePath();
+      ctx.fillStyle = q.c;
+      ctx.fill();
+      ctx.strokeStyle = q.c;         // закрывает волосяные щели между гранями
+      ctx.lineWidth = 0.7;
+      ctx.stroke();
+    }
+  }
+
+  // ---------------------------------------------------------- управление
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let dragging = false, lastX = 0, lastY = 0, idle = 0, touched = false;
+
+  canvas.addEventListener('pointerdown', (e) => {
+    dragging = true; touched = true; idle = 0;
+    lastX = e.clientX; lastY = e.clientY;
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    target.az += (e.clientX - lastX) * 0.32;
+    target.el = Math.max(2, Math.min(88, target.el + (e.clientY - lastY) * 0.24));
+    lastX = e.clientX; lastY = e.clientY;
+  });
+  const stop = (e) => { dragging = false; if (e.pointerId != null && canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId); };
+  canvas.addEventListener('pointerup', stop);
+  canvas.addEventListener('pointercancel', stop);
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault(); touched = true; idle = 0;
+    target.dist = Math.max(6, Math.min(42, target.dist * (1 + Math.sign(e.deltaY) * 0.12)));
+  }, { passive: false });
+
+  const buttons = Array.from(document.querySelectorAll('.views button'));
+  buttons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      active = Number(btn.dataset.view);
+      const v = VIEWS[active];
+      target = { az: v.az, el: v.el, dist: v.dist, fov: v.fov, tgt: v.tgt.slice() };
+      touched = true; idle = 0;
+      buttons.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+    });
+  });
+
+  function syncTheme() {
+    const attr = document.documentElement.getAttribute('data-theme');
+    const dark = attr ? attr === 'dark'
+      : window.matchMedia('(prefers-color-scheme: dark)').matches;
+    pal = dark ? PAL.dark : PAL.light;
+  }
+  syncTheme();
+  new MutationObserver(syncTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncTheme);
+
+  function tick() {
+    // Если холст стартовал нулевым (свёрнутый контейнер, скрытая вкладка),
+    // ResizeObserver может не сработать — тогда добираем размер сами.
+    if (W <= 1 || H <= 1) resize();
+    if (!dragging && !reduced.matches) {
+      idle++;
+      if (!touched || idle > 260) target.az += 0.055;
+    }
+    cam.az += (target.az - cam.az) * 0.12;
+    cam.el += (target.el - cam.el) * 0.12;
+    cam.dist += (target.dist - cam.dist) * 0.12;
+    cam.fov += ((target.fov ?? cam.fov) - cam.fov) * 0.12;
+    for (let i = 0; i < 3; i++) cam.tgt[i] += (target.tgt[i] - cam.tgt[i]) * 0.12;
+    draw();
+    requestAnimationFrame(tick);
+  }
+
+  buildScene();
+  resize();
+  new ResizeObserver(resize).observe(canvas);
+  tick();
+})();
+</script>
+
+</body>
+</html>
